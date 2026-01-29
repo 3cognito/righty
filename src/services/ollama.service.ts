@@ -39,7 +39,7 @@ export class OllamaService extends LLMService {
       lastResponse = chunk;
     }
 
-    process.stdout.write("\n");
+    process.stdout.write("\n"); //TODO: Add output options later.
 
     if (!lastResponse) {
       throw new Error("Invalid response received from stream");
