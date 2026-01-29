@@ -1,3 +1,4 @@
+import { OutlineGenerator } from "../agents/outline_generator.js";
 import { ResearchPlanner } from "../agents/research_planner.js";
 import type { ArticleGenerationContext } from "./context-manager.js";
 import { WorkflowStage, StageStatus, WorkflowState } from "./state.js";
@@ -17,9 +18,12 @@ export class ArticleGenerationPipeline {
 
   constructor(
     private agents: {
+      outlineGenerator: OutlineGenerator;
       researchPlanner: ResearchPlanner;
     },
-    private config: PipelineConfig = {}
+    private config: PipelineConfig = {
+      skipApprovals: true,
+    },
   ) {
     this.executors = new Map([
       [WorkflowStage.OUTLINE_GENERATION, this.createOutlineExecutor()],
@@ -38,6 +42,7 @@ export class ArticleGenerationPipeline {
 
         if (!this.config.skipApprovals && ctx.getState().status === StageStatus.AWAITING_APPROVAL) {
           console.log(`Pausing: ${currentStage} awaiting approval`);
+          this.saveContext(ctx);
           break;
         }
 
@@ -52,7 +57,7 @@ export class ArticleGenerationPipeline {
         } else {
           ctx.transitionTo(
             new WorkflowState(WorkflowStage.COMPLETED, StageStatus.COMPLETED),
-            "Workflow completed"
+            "Workflow completed",
           );
         }
       }
@@ -63,13 +68,14 @@ export class ArticleGenerationPipeline {
       return ctx;
     } catch (error) {
       console.error("Pipeline failed:", error);
-      this.saveContextOnError(ctx);
+      this.saveContext(ctx);
       throw error;
     }
   }
 
   async resume(ctx: ArticleGenerationContext): Promise<ArticleGenerationContext> {
     console.log(`Resuming pipeline from ${ctx.getCurrentStage()}`);
+    //Need to ensure it is not already in execution
     return this.execute(ctx);
   }
 
@@ -89,16 +95,17 @@ export class ArticleGenerationPipeline {
 
       ctx.completeStage();
 
-      const completionStatus = currentState.requiresApproval()
-        ? StageStatus.AWAITING_APPROVAL
-        : StageStatus.COMPLETED;
+      const completionStatus =
+        currentState.requiresApproval() && this.config.skipApprovals
+          ? StageStatus.AWAITING_APPROVAL
+          : StageStatus.COMPLETED;
 
       const newState = new WorkflowState(stage, completionStatus);
       ctx.transitionTo(
         newState,
         currentState.requiresApproval()
           ? `${currentState.getDescription()} completed, awaiting approval`
-          : `${currentState.getDescription()} completed`
+          : `${currentState.getDescription()} completed`,
       );
 
       console.log(`<< Completed: ${newState.getDescription()}`);
@@ -110,7 +117,7 @@ export class ArticleGenerationPipeline {
       const failedState = new WorkflowState(stage, StageStatus.FAILED);
       ctx.transitionTo(
         failedState,
-        `${currentState.getDescription()} failed: ${(error as Error).message}`
+        `${currentState.getDescription()} failed: ${(error as Error).message}`,
       );
 
       const execution = ctx.getStageExecutionMetrics(stage);
@@ -124,6 +131,7 @@ export class ArticleGenerationPipeline {
 
         await this.executeStage(ctx, stage);
       } else {
+        //better handle this error or handle in caller
         throw error;
       }
     }
@@ -133,7 +141,7 @@ export class ArticleGenerationPipeline {
     return {
       stage: WorkflowStage.OUTLINE_GENERATION,
       execute: async (ctx) => {
-        const outline = ``;
+        const outline = await this.agents.outlineGenerator.generate(ctx);
         ctx.setOutline(outline);
         console.log(`Generated outline (${outline.length} chars)`);
       },
@@ -149,7 +157,7 @@ export class ArticleGenerationPipeline {
           throw new Error("No outline available for research query generation");
         }
 
-        const queries = await this.agents.researchPlanner.generate(ctx.getInput());
+        const queries = await this.agents.researchPlanner.generate(ctx);
         ctx.setResearchQueries(queries);
 
         console.log(`Generated ${queries.length} research queries:`);
@@ -157,7 +165,7 @@ export class ArticleGenerationPipeline {
     };
   }
 
-  private saveContextOnError(ctx: ArticleGenerationContext): void {
+  private saveContext(ctx: ArticleGenerationContext): void {
     try {
       const filename = `error-context-${ctx.getId()}.json`;
       console.log(`Error context saved: ${filename}`);

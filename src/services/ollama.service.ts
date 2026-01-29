@@ -1,3 +1,4 @@
+import { ZodSchema } from "zod";
 import { LLMService, type LLMGenerateOptions, type LLMResponse } from "../types/llm.js";
 import { GenerateResponse, Ollama } from "ollama";
 
@@ -16,11 +17,31 @@ export class OllamaService extends LLMService {
   async generate(prompt: string, options?: LLMGenerateOptions): Promise<LLMResponse> {
     const model = options?.model || this.baseModel;
 
+    if (options?.format) {
+      return this.generateStructured(prompt, options);
+    }
+    
     if (options?.stream) {
       return this.generateStreaming(prompt, model);
     } else {
       return this.generateNonStreaming(prompt, model);
     }
+  }
+
+  private async generateStructured(
+    prompt: string,
+    options: LLMGenerateOptions,
+  ): Promise<LLMResponse> {
+    const model = options?.model || this.baseModel;
+
+    const response = await this.client.generate({
+      model,
+      prompt,
+      format: options.format,
+      stream: false,
+    });
+
+    return this.mapToLLMResponse(response);
   }
 
   private async generateStreaming(prompt: string, model: string): Promise<LLMResponse> {
