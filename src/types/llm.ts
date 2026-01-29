@@ -1,6 +1,9 @@
 export interface LLMGenerateOptions {
   maxTokens?: number;
   model?: string;
+  maxRetries?: number;
+  retryDelay?: number;
+  stream?: boolean;
 }
 
 export interface LLMResponse {
@@ -23,8 +26,5 @@ export interface LLMError extends Error {
 }
 
 export abstract class LLMService {
-  abstract generate(
-    prompt: string,
-    options?: LLMGenerateOptions
-  ): Promise<LLMResponse>;
+  abstract generate(prompt: string, options?: LLMGenerateOptions): Promise<LLMResponse>;
 }
