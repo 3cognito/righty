@@ -22,7 +22,7 @@ export class ArticleGenerationPipeline {
       researchPlanner: ResearchPlanner;
     },
     private config: PipelineConfig = {
-      skipApprovals: true,
+      skipApprovals: true,//each generation instance will have its on pipeline (so this should be configured at the start of the pipeline)
     },
   ) {
     this.executors = new Map([

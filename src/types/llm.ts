@@ -1,9 +1,12 @@
+import { ZodSchema } from "zod/v3";
+
 export interface LLMGenerateOptions {
   maxTokens?: number;
   model?: string;
   maxRetries?: number;
   retryDelay?: number;
   stream?: boolean;
+  format?: any;
 }
 
 export interface LLMResponse {

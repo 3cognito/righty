@@ -1,107 +1,97 @@
-// import { writeFileSync } from "fs";
-// import { join } from "path";
-// import { ResearchAgent } from "./agents/research-agent.js";
-// import { ResearchPlanner } from "./agents/research_planner.js";
-// import { ArticleGenerationContext } from "./orchestrator/context-manager.js";
-// import { ArticleGenerationPipeline } from "./orchestrator/pipeline.js";
-// import type { EndpointPayload } from "./schemas/article_input.schema.js";
-// import { OllamaService } from "./services/ollama.service.js";
-// import { SerpService } from "./services/serp.service.js";
+import { OutlineGenerator } from "./agents/outline_generator.js";
+import { ResearchPlanner } from "./agents/research_planner.js";
+import { ArticleGenerationContext } from "./orchestrator/context-manager.js";
+import { ArticleGenerationPipeline } from "./orchestrator/pipeline.js";
+import { EndpointPayload } from "./schemas/article_input.schema.js";
+import { OllamaService } from "./services/ollama.service.js";
+import { ArticleType, IArticle } from "./types/article_data.js";
+import { readTextFile } from "./utils/file.js";
 
-// export const testInput: EndpointPayload = {
-//   title: "5 Essential Tips for Better Sleep",
-//   clientName: "HealthWellness Blog",
-//   usps: "Science-backed advice, practical tips, suitable for all ages",
-//   minWordCount: 1000,
-//   maxWordCount: 2000,
-//   clientGuidelines:
-//     "Friendly and approachable tone, use simple language, include actionable advice",
-//   generalGuidelines:
-//     "Use short paragraphs, include subheadings, make it scannable",
-//   exampleArticle: `
-//     Getting enough quality sleep is crucial for your health and wellbeing.
-//     In this article, we'll explore practical steps you can take tonight.
+const testArticles: EndpointPayload[] = [
+  {
+    title: "Fender Stratocaster vs Gibson Les Paul: Which Guitar is Right for You?",
+    clientName: "samash",
+    type: "comparison",
+    minWordCount: 1200,
+    maxWordCount: 1800,
+    preferredSources: [
+      "https://www.guitarworld.com",
+      "https://www.premierguitar.com",
+      "https://www.sweetwater.com",
+      "https://www.musicradar.com",
+    ],
+  },
+  {
+    title: "Understanding Your Rights Under the Fair Debt Collection Practices Act",
+    clientName: "Southwest Recovery Services",
+    type: "regular",
+    minWordCount: 1000,
+    maxWordCount: 1800,
+    preferredSources: ["https://www.ftc.gov", "https://www.consumerfinance.gov"],
+  },
+];
 
-//     Why Sleep Matters
-//     Sleep affects everything from your mood to your immune system. Studies show that adults need 7-9 hours per night.
+export function buildArticleFromPayload(payload: EndpointPayload): IArticle {
+  const {
+    title,
+    clientName,
+    type,
+    minWordCount = 1000,
+    maxWordCount = 2000,
+    preferredSources,
+  } = payload;
 
-//     Our Top Tips
-//     First, establish a consistent bedtime routine. Your body loves predictability.
-//   `,
-//   outlineDescription:
-//     "Introduction, 5 main tip sections (one per tip), brief conclusion",
-// };
+  const basePath = `./fixed_details/`;
 
-// async function testResearchPipeline() {
-//   console.log("Testing Research Pipeline...\n");
-//   console.log("Input:", JSON.stringify(testInput, null, 2));
+  return {
+    title,
+    clientName,
+    type: type as ArticleType,
+    minWordCount,
+    maxWordCount,
+    preferredSources,
+    usps: readTextFile(`${basePath}/usps/${clientName}.txt`) ?? "",
+    client_guidelines: readTextFile(`${basePath}/cllient_guidelines/${clientName}.txt`) ?? "",
+    example_article: readTextFile(`${basePath}/${type}.txt`) ?? "",
+    outline_description: readTextFile(`${basePath}/outline_description.txt`) ?? "",
+    general_guidelines: readTextFile(`${basePath}/general_guidelines.txt`) ?? "",
+  };
+}
 
-//   // Initialize services
-//   const llmService = new OllamaService();
-//   const serpService = new SerpService();
+export const queriesFormat = {
+  type: "object", // Root is an object: { ... }
+  properties: {
+    // Object has these properties:
+    queries: {
+      //   - Property named "queries"
+      type: "array", //     which is an array: [ ... ]
+      items: { type: "string" }, //     containing strings
+    },
+  },
+  required: ["queries"], // "queries" field MUST be present
+};
 
-//   // Initialize agents
-//   const researchPlanner = new ResearchPlanner(llmService);
-//   const researchAgent = new ResearchAgent(serpService);
+import { z } from "zod";
+const queriesSchema = z.object({
+  queries: z.array(z.string()),
+});
 
-//   // Create pipeline
-//   const pipeline = new ArticleGenerationPipeline(
-//     researchPlanner,
-//     researchAgent,
-//     { skipResearch: false }
-//   );
+function main() {
+  const article = testArticles[0];
+  if (!article) {
+    throw new Error("No test article found");
+  }
+  const ctx = new ArticleGenerationContext(buildArticleFromPayload(article));
+  const ollama = new OllamaService();
+  const pipeline = new ArticleGenerationPipeline(
+    {
+      outlineGenerator: new OutlineGenerator(ollama, { stream: true }),
+      researchPlanner: new ResearchPlanner(ollama, { format: queriesFormat }),
+    },
+    {},
+  );
 
-//   // Create context
-//   const context = new ArticleGenerationContext(testInput, {
-//     requiresApproval: {
-//       researchQueries: false,
-//       outline: false,
-//     },
-//   });
+  pipeline.execute(ctx);
+}
 
-//   try {
-//     // Execute pipeline
-//     const result = await pipeline.execute(context);
-
-//     // Save results
-//     const timestamp = new Date()
-//       .toISOString()
-//       .replace(/:/g, "-")
-//       .replace(/\..+/, "")
-//       .replace("T", "_");
-
-//     const outputDir = process.cwd();
-
-//     // Save research queries
-//     const queries = result.getResearchQueries();
-//     if (queries && queries.length > 0) {
-//       const queriesFile = join(outputDir, `${timestamp}_queries.txt`);
-//       writeFileSync(queriesFile, queries.join("\n"), "utf-8");
-//       console.log(`\nSaved queries to: ${queriesFile}`);
-//     }
-
-//     // Save research results
-//     const researchResults = result.getResearchResults();
-//     if (researchResults && researchResults.length > 0) {
-//       const resultsFile = join(outputDir, `${timestamp}_research.json`);
-//       writeFileSync(
-//         resultsFile,
-//         JSON.stringify(researchResults, null, 2),
-//         "utf-8"
-//       );
-//       console.log(`Saved research results to: ${resultsFile}`);
-//     }
-
-//     // Save full context
-//     const contextFile = join(outputDir, `${timestamp}_context.json`);
-//     writeFileSync(contextFile, JSON.stringify(result.toJSON(), null, 2), "utf-8");
-//     console.log(`Saved full context to: ${contextFile}`);
-
-//     console.log("\nPipeline completed successfully!");
-//   } catch (error) {
-//     console.error("\nPipeline failed:", error);
-//     process.exit(1);
-//   }
-// }
-
-// testResearchPipeline();
+main();
