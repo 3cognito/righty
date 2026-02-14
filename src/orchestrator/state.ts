@@ -29,6 +29,7 @@ const STAGE_METADATA: Record<WorkflowStage, StageMetadata> = {
     name: "Outline Generation",
     requiresApproval: true,
     allowedStatuses: [
+      StageStatus.IN_PROGRESS,
       StageStatus.AWAITING_APPROVAL,
       StageStatus.COMPLETED,
       StageStatus.REJECTED,
@@ -40,6 +41,7 @@ const STAGE_METADATA: Record<WorkflowStage, StageMetadata> = {
     name: "Research Query Generation",
     requiresApproval: true,
     allowedStatuses: [
+      StageStatus.IN_PROGRESS,
       StageStatus.AWAITING_APPROVAL,
       StageStatus.COMPLETED,
       StageStatus.REJECTED,
@@ -50,19 +52,20 @@ const STAGE_METADATA: Record<WorkflowStage, StageMetadata> = {
   [WorkflowStage.RESEARCH_EXECUTION]: {
     name: "Research Execution",
     requiresApproval: false,
-    allowedStatuses: [StageStatus.COMPLETED, StageStatus.FAILED],
+    allowedStatuses: [StageStatus.IN_PROGRESS, StageStatus.COMPLETED, StageStatus.FAILED],
     nextStage: WorkflowStage.RESEARCH_SUMMARIZATION,
   },
   [WorkflowStage.RESEARCH_SUMMARIZATION]: {
     name: "Research Summarization",
     requiresApproval: false,
-    allowedStatuses: [StageStatus.COMPLETED, StageStatus.FAILED],
+    allowedStatuses: [StageStatus.IN_PROGRESS, StageStatus.COMPLETED, StageStatus.FAILED],
     nextStage: WorkflowStage.DRAFT_GENERATION,
   },
   [WorkflowStage.DRAFT_GENERATION]: {
     name: "Draft Generation",
     requiresApproval: true,
     allowedStatuses: [
+      StageStatus.IN_PROGRESS,
       StageStatus.AWAITING_APPROVAL,
       StageStatus.COMPLETED,
       StageStatus.REJECTED,
@@ -73,15 +76,16 @@ const STAGE_METADATA: Record<WorkflowStage, StageMetadata> = {
   [WorkflowStage.VERIFICATION]: {
     name: "Claim Verification",
     requiresApproval: false,
-    allowedStatuses: [StageStatus.COMPLETED, StageStatus.FAILED],
+    allowedStatuses: [StageStatus.IN_PROGRESS, StageStatus.COMPLETED, StageStatus.FAILED],
     nextStage: WorkflowStage.INTERNAL_LINKING,
   },
   [WorkflowStage.INTERNAL_LINKING]: {
     name: "Internal Linking",
     requiresApproval: false,
-    allowedStatuses: [StageStatus.COMPLETED, StageStatus.FAILED],
+    allowedStatuses: [StageStatus.IN_PROGRESS, StageStatus.COMPLETED, StageStatus.FAILED],
     nextStage: WorkflowStage.COMPLETED,
   },
+
   [WorkflowStage.COMPLETED]: {
     name: "Completed",
     requiresApproval: false,
@@ -91,14 +95,20 @@ const STAGE_METADATA: Record<WorkflowStage, StageMetadata> = {
 };
 
 export class WorkflowState {
-  constructor(public readonly stage: WorkflowStage, public readonly status: StageStatus) {
+  constructor(
+    public readonly stage: WorkflowStage,
+    public readonly status: StageStatus,
+  ) {
     if (!this.isValid()) {
       throw new Error(`Invalid state: ${stage} cannot have status ${status}`);
     }
   }
 
   static initial(): WorkflowState {
-    return new WorkflowState(WorkflowStage.OUTLINE_GENERATION, StageStatus.IN_PROGRESS);
+    return new WorkflowState(
+      WorkflowStage.OUTLINE_GENERATION,
+      StageStatus.IN_PROGRESS,
+    );
   }
 
   private getMetadata(): StageMetadata {
@@ -169,7 +179,7 @@ export class WorkflowState {
 
     if (!this.canTransitionTo(newState)) {
       throw new Error(
-        `Invalid transition from ${this.getDescription()} to ${newState.getDescription()}`
+        `Invalid transition from ${this.getDescription()} to ${newState.getDescription()}`,
       );
     }
 
@@ -221,7 +231,7 @@ export const STATES = {
   OUTLINE_IN_PROGRESS: new WorkflowState(WorkflowStage.OUTLINE_GENERATION, StageStatus.IN_PROGRESS),
   OUTLINE_AWAITING_APPROVAL: new WorkflowState(
     WorkflowStage.OUTLINE_GENERATION,
-    StageStatus.AWAITING_APPROVAL
+    StageStatus.AWAITING_APPROVAL,
   ),
   OUTLINE_APPROVED: new WorkflowState(WorkflowStage.OUTLINE_GENERATION, StageStatus.COMPLETED),
   OUTLINE_REJECTED: new WorkflowState(WorkflowStage.OUTLINE_GENERATION, StageStatus.REJECTED),
@@ -229,49 +239,49 @@ export const STATES = {
 
   RESEARCH_QUERY_IN_PROGRESS: new WorkflowState(
     WorkflowStage.RESEARCH_QUERY_GENERATION,
-    StageStatus.IN_PROGRESS
+    StageStatus.IN_PROGRESS,
   ),
   RESEARCH_QUERY_AWAITING_APPROVAL: new WorkflowState(
     WorkflowStage.RESEARCH_QUERY_GENERATION,
-    StageStatus.AWAITING_APPROVAL
+    StageStatus.AWAITING_APPROVAL,
   ),
   RESEARCH_QUERY_APPROVED: new WorkflowState(
     WorkflowStage.RESEARCH_QUERY_GENERATION,
-    StageStatus.COMPLETED
+    StageStatus.COMPLETED,
   ),
   RESEARCH_QUERY_REJECTED: new WorkflowState(
     WorkflowStage.RESEARCH_QUERY_GENERATION,
-    StageStatus.REJECTED
+    StageStatus.REJECTED,
   ),
   RESEARCH_QUERY_FAILED: new WorkflowState(
     WorkflowStage.RESEARCH_QUERY_GENERATION,
-    StageStatus.FAILED
+    StageStatus.FAILED,
   ),
 
   RESEARCH_IN_PROGRESS: new WorkflowState(
     WorkflowStage.RESEARCH_EXECUTION,
-    StageStatus.IN_PROGRESS
+    StageStatus.IN_PROGRESS,
   ),
   RESEARCH_COMPLETED: new WorkflowState(WorkflowStage.RESEARCH_EXECUTION, StageStatus.COMPLETED),
   RESEARCH_FAILED: new WorkflowState(WorkflowStage.RESEARCH_EXECUTION, StageStatus.FAILED),
 
   RESEARCH_SUMMARIZATION_IN_PROGRESS: new WorkflowState(
     WorkflowStage.RESEARCH_SUMMARIZATION,
-    StageStatus.IN_PROGRESS
+    StageStatus.IN_PROGRESS,
   ),
   RESEARCH_SUMMARIZATION_COMPLETED: new WorkflowState(
     WorkflowStage.RESEARCH_SUMMARIZATION,
-    StageStatus.COMPLETED
+    StageStatus.COMPLETED,
   ),
   RESEARCH_SUMMARIZATION_FAILED: new WorkflowState(
     WorkflowStage.RESEARCH_SUMMARIZATION,
-    StageStatus.FAILED
+    StageStatus.FAILED,
   ),
 
   DRAFT_IN_PROGRESS: new WorkflowState(WorkflowStage.DRAFT_GENERATION, StageStatus.IN_PROGRESS),
   DRAFT_AWAITING_APPROVAL: new WorkflowState(
     WorkflowStage.DRAFT_GENERATION,
-    StageStatus.AWAITING_APPROVAL
+    StageStatus.AWAITING_APPROVAL,
   ),
   DRAFT_APPROVED: new WorkflowState(WorkflowStage.DRAFT_GENERATION, StageStatus.COMPLETED),
   DRAFT_REJECTED: new WorkflowState(WorkflowStage.DRAFT_GENERATION, StageStatus.REJECTED),
@@ -283,11 +293,11 @@ export const STATES = {
 
   INTERNAL_LINKING_IN_PROGRESS: new WorkflowState(
     WorkflowStage.INTERNAL_LINKING,
-    StageStatus.IN_PROGRESS
+    StageStatus.IN_PROGRESS,
   ),
   INTERNAL_LINKING_COMPLETED: new WorkflowState(
     WorkflowStage.INTERNAL_LINKING,
-    StageStatus.COMPLETED
+    StageStatus.COMPLETED,
   ),
   INTERNAL_LINKING_FAILED: new WorkflowState(WorkflowStage.INTERNAL_LINKING, StageStatus.FAILED),
 
